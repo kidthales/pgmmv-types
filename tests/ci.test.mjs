@@ -1326,6 +1326,34 @@ test('path-jail: protected dirs symlinked to sibling inside broader allowedRoot 
   }
 });
 
+test('path-jail: outDir ancestor of externally symlinked protected dir under broader allowedRoot is rejected', () => {
+  const outerRoot = mkdtempSync(join(tmpdir(), 'pgmmv_jail_ancestor_'));
+  try {
+    const repoDir = join(outerRoot, 'repo');
+    const sharedDir = join(outerRoot, 'shared');
+    const nestedTarget = join(sharedDir, 'nm');
+    mkdirSync(repoDir, { recursive: true });
+    mkdirSync(nestedTarget, { recursive: true });
+
+    const dirLinkType = process.platform === 'win32' ? 'junction' : 'dir';
+    symlinkSync(nestedTarget, join(repoDir, 'node_modules'), dirLinkType);
+
+    assert.throws(
+      () => resolveOutDir({ rootDir: repoDir, outDir: sharedDir, allowedRoot: outerRoot }),
+      /refusing to write to protected path/,
+      'Expected resolveOutDir to reject ancestor of symlinked protected directory',
+    );
+
+    const safeSibling = join(outerRoot, 'safe-dist');
+    assert.equal(
+      resolveOutDir({ rootDir: repoDir, outDir: safeSibling, allowedRoot: outerRoot }),
+      resolveRealPath(safeSibling),
+    );
+  } finally {
+    rmSync(outerRoot, { recursive: true, force: true });
+  }
+});
+
 test('path-jail: parseCliOutDir, stripWin32DeviceNamespacePrefix, isSameOrSubpath, and isDirectCli', () => {
   assert.equal(parseCliOutDir([]), undefined);
   assert.equal(parseCliOutDir(['--other', 'val']), undefined);

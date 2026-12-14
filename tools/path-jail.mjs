@@ -174,7 +174,10 @@ export function resolveOutDir(opts = {}) {
   for (const baseRoot of protectedRoots) {
     if (
       isSameOrSubpath(baseRoot, resolved) ||
-      PROTECTED_INTERNAL_DIRS.some((dir) => isSameOrSubpath(resolved, join(baseRoot, dir)))
+      PROTECTED_INTERNAL_DIRS.some((dir) => {
+        const protectedDir = join(baseRoot, dir);
+        return isSameOrSubpath(resolved, protectedDir) || isSameOrSubpath(protectedDir, resolved);
+      })
     ) {
       throw new Error(`Invalid outDir: refusing to write to protected path ${resolved}`);
     }
