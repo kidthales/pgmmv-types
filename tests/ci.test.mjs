@@ -1156,6 +1156,28 @@ test('auditDependabotConfig enforces quarterly cold-storage cadence and semver-m
     auditDependabotConfig(onlyNpm).some((v) => v.includes("missing required package-ecosystem 'github-actions'")),
   );
 
+  // Required npm and github-actions entries must target root directory '/'
+  const nonRootNpm = compliant.replace(
+    '  - package-ecosystem: npm\n    directory: /',
+    '  - package-ecosystem: npm\n    directory: /packages/foo',
+  );
+  assert.ok(
+    auditDependabotConfig(nonRootNpm).some((v) => v.includes("ecosystem 'npm' directory must be '/'")),
+  );
+
+  const nonRootActions = compliant.replace(
+    '  - package-ecosystem: github-actions\n    directory: /',
+    '  - package-ecosystem: github-actions\n    directory: /.github',
+  );
+  assert.ok(
+    auditDependabotConfig(nonRootActions).some((v) => v.includes("ecosystem 'github-actions' directory must be '/'")),
+  );
+
+  const missingDirNpm = compliant.replace('  - package-ecosystem: npm\n    directory: /\n', '  - package-ecosystem: npm\n');
+  assert.ok(
+    auditDependabotConfig(missingDirNpm).some((v) => v.includes("ecosystem 'npm' directory must be '/'")),
+  );
+
   // Missing .github/dependabot.yml must fail when requireCanonicalWorkflows is true
   const releaseYml = buildCompliantReleaseYml();
   const zizmorYml = buildMatchingZizmorYml(releaseYml);
@@ -1315,6 +1337,34 @@ test('path-jail: protected dirs symlinked to sibling inside broader allowedRoot 
         `Expected resolveOutDir to reject "${candidate}" under broader allowedRoot`,
       );
     }
+
+    const safeSibling = join(outerRoot, 'safe-dist');
+    assert.equal(
+      resolveOutDir({ rootDir: repoDir, outDir: safeSibling, allowedRoot: outerRoot }),
+      resolveRealPath(safeSibling),
+    );
+  } finally {
+    rmSync(outerRoot, { recursive: true, force: true });
+  }
+});
+
+test('path-jail: outDir ancestor of externally symlinked protected dir under broader allowedRoot is rejected', () => {
+  const outerRoot = mkdtempSync(join(tmpdir(), 'pgmmv_jail_ancestor_'));
+  try {
+    const repoDir = join(outerRoot, 'repo');
+    const sharedDir = join(outerRoot, 'shared');
+    const nestedTarget = join(sharedDir, 'nm');
+    mkdirSync(repoDir, { recursive: true });
+    mkdirSync(nestedTarget, { recursive: true });
+
+    const dirLinkType = process.platform === 'win32' ? 'junction' : 'dir';
+    symlinkSync(nestedTarget, join(repoDir, 'node_modules'), dirLinkType);
+
+    assert.throws(
+      () => resolveOutDir({ rootDir: repoDir, outDir: sharedDir, allowedRoot: outerRoot }),
+      /refusing to write to protected path/,
+      'Expected resolveOutDir to reject ancestor of symlinked protected directory',
+    );
 
     const safeSibling = join(outerRoot, 'safe-dist');
     assert.equal(

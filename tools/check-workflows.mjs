@@ -445,6 +445,12 @@ export function auditDependabotConfig(dependabotRaw, violations = []) {
   }
 
   for (const [ecosystem, entry] of byEcosystem.entries()) {
+    if (REQUIRED_DEPENDABOT_ECOSYSTEMS.includes(ecosystem) && entry.directory !== '/') {
+      violations.push(
+        `.github/dependabot.yml ecosystem '${ecosystem}' directory must be '/' (got ${JSON.stringify(entry.directory)})`,
+      );
+    }
+
     const interval = entry.schedule && typeof entry.schedule === 'object' ? entry.schedule.interval : undefined;
     if (interval !== 'quarterly') {
       violations.push(
